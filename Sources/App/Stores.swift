@@ -81,24 +81,26 @@ final class LiftStore: ObservableObject {
         defer { isUpdating = false }
         var form = URLComponents()
         form.queryItems = [URLQueryItem(name: "data", value: LiftData.query)]
-        var r = URLRequest(url: URL(string: "https://overpass-api.de/api/interpreter")!)
-        r.httpMethod = "POST"
-        r.timeoutInterval = 260
-        r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        r.setValue("Carve/1.0 (app personale)", forHTTPHeaderField: "User-Agent")
-        r.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
-        do {
-            let (d, resp) = try await URLSession.shared.data(for: r)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-            let parsed = try await Task.detached { try LiftData.parse(d) }.value
-            guard !parsed.lifts.isEmpty else { throw URLError(.zeroByteResource) }
+        let body = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
+        // Se un server è fuori servizio si passa al successivo.
+        for host in ["overpass-api.de", "overpass.kumi.systems", "overpass.private.coffee"] {
+            var r = URLRequest(url: URL(string: "https://\(host)/api/interpreter")!)
+            r.httpMethod = "POST"
+            r.timeoutInterval = 260
+            r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            r.setValue("Carve/1.0 (app personale)", forHTTPHeaderField: "User-Agent")
+            r.httpBody = body
+            guard let (d, resp) = try? await URLSession.shared.data(for: r),
+                  (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let parsed = await Task.detached(operation: { () -> LiftData? in try? LiftData.parse(d) }).value,
+                  parsed.lifts.count > 500 else { continue }
             let dir = cache.deletingLastPathComponent()
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try? d.write(to: cache, options: .atomic)
             data = parsed
             updated = Date()
-        } catch {
-            self.error = "Non riesco a scaricare gli impianti. Controlla la connessione e riprova fra qualche minuto."
+            return
         }
+        error = "Non riesco a scaricare gli impianti. Controlla la connessione e riprova fra qualche minuto."
     }
 }
