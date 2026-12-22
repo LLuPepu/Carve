@@ -1,0 +1,31 @@
+name: Crea app
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collauda i calcoli
+        run: swift test
+      - name: Scarica gli impianti d'Italia
+        continue-on-error: true
+        run: python3 scarica_impianti.py
+      - name: Compila
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Carve.xcodeproj -scheme Carve -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Prepara il file per l'iPhone
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Carve.app Payload/
+          zip -qr Carve.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Carve
+          path: Carve.ipa
