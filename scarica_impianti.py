@@ -6,7 +6,10 @@ src = (root / "Sources/Core/Lifts.swift").read_text(encoding="utf-8")
 query = re.search(r'static let query = """\n(.*?)\n    """', src, re.S).group(1).replace("\\\n", "")
 out = root / "Sources/Resources/impianti.json"
 
-for url in ["https://overpass-api.de/api/interpreter"] * 3:
+SERVER = ["https://overpass-api.de/api/interpreter",
+          "https://overpass.kumi.systems/api/interpreter",
+          "https://overpass.private.coffee/api/interpreter"]
+for url in SERVER * 3:
     try:
         req = urllib.request.Request(url, urllib.parse.urlencode({"data": query}).encode(),
                                      {"User-Agent": "Carve/1.0 (app personale)"})
@@ -19,6 +22,6 @@ for url in ["https://overpass-api.de/api/interpreter"] * 3:
         print(f"{n} impianti, {len(raw) // 1024} KB")
         sys.exit(0)
     except Exception as e:
-        print("Tentativo fallito:", e)
-        time.sleep(30)
+        print("Tentativo fallito:", url, e, flush=True)
+        time.sleep(20)
 sys.exit("Impianti non scaricati: l'app li prenderà da internet al primo avvio.")
